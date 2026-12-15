@@ -1,0 +1,141 @@
+"""Pokemon of the Day dashboard using PokeAPI and Open-Meteo."""
+
+from datetime import datetime
+import random
+
+import requests
+
+POKE_URL = "https://pokeapi.co/api/v2"
+WEATHER_URL = "https://api.open-meteo.com/v1/forecast"
+
+# Example city. Change these values to explore another location.
+CITY = "Minneapolis, Minnesota"
+LATITUDE = 44.9778
+LONGITUDE = -93.2650
+TIMEOUT = 15
+
+
+def fetch_json(url, params=None):
+    """Get JSON and allow the caller to handle request failures."""
+    response = requests.get(url, params=params, timeout=TIMEOUT)
+    response.raise_for_status()
+    return response.json()
+
+
+def get_pokemon():
+    """Select a Pokemon using today's date as a random seed."""
+    pokemon_id = random.Random(datetime.now().date().isoformat()).randint(1, 151)
+    data = fetch_json(f"{POKE_URL}/pokemon/{pokemon_id}/")
+
+    return {
+        "name": data["name"].title(),
+        "id": data["id"],
+        "types": [item["type"]["name"] for item in data["types"]],
+        "height_m": data["height"] / 10,
+        "weight_kg": data["weight"] / 10,
+    }
+
+
+def get_type_examples(pokemon_type, pokemon_name):
+    """Find other Pokemon that share the selected Pokemon's first type."""
+    data = fetch_json(f"{POKE_URL}/type/{pokemon_type}/")
+    names = [
+        item["pokemon"]["name"].title()
+        for item in data["pokemon"]
+        if item["pokemon"]["name"].casefold() != pokemon_name.casefold()
+    ]
+    return names[:3]
+
+
+def get_weather():
+    """Get current modeled weather conditions for the example city."""
+    params = {
+        "latitude": LATITUDE,
+        "longitude": LONGITUDE,
+        "current": "temperature_2m,weather_code,wind_speed_10m",
+        "temperature_unit": "fahrenheit",
+        "wind_speed_unit": "mph",
+        "timezone": "auto",
+    }
+    return fetch_json(WEATHER_URL, params=params)["current"]
+
+
+def weather_theme(code):
+    """Connect the weather condition to a Pokemon type."""
+    if code == 0:
+        return "Clear sky", "fire", "Imagine a sunny fire-type adventure."
+    if code in (1, 2, 3):
+        return "Partly cloudy or overcast", "flying", "Design a flying-type sky scene."
+    if code in (45, 48):
+        return "Fog", "ghost", "Create a mysterious ghost-type story."
+    if code in (71, 73, 75, 77, 85, 86):
+        return "Snow", "ice", "Sketch an ice-type winter landscape."
+    if code in (95, 96, 99):
+        return "Thunderstorm", "electric", "Imagine an electric-type battle scene."
+    if code in (51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 80, 81, 82):
+        return "Rain or drizzle", "water", "Create a water-type rainy-day story."
+    return "Unknown conditions", None, "Imagine a new Pokemon adventure."
+
+
+def main():
+    print("=" * 58)
+    print("        POKEMON OF THE DAY | MULTI-API DASHBOARD")
+    print("=" * 58)
+
+    pokemon = None
+    weather = None
+    # Request 1: Pokemon details.
+    print("\nPOKEMON (PokeAPI)")
+    try:
+        pokemon = get_pokemon()
+        print(f"Name: {pokemon['name']} (#{pokemon['id']})")
+        print("Types:", ", ".join(pokemon["types"]).title())
+        print(f"Height: {pokemon['height_m']:.1f} m")
+        print(f"Weight: {pokemon['weight_kg']:.1f} kg")
+    except (requests.RequestException, KeyError, ValueError, TypeError) as error:
+        print(f"Pokemon details unavailable: {error}")
+
+    # Request 2: Related Pokemon through the type endpoint.
+    print("\nRELATED POKEMON (PokeAPI)")
+    related_type = pokemon["types"][0] if pokemon and pokemon["types"] else "water"
+    try:
+        examples = get_type_examples(
+            related_type, pokemon["name"] if pokemon else ""
+        )
+        print(f"{related_type.title()}-type examples:", ", ".join(examples) or "None")
+    except (requests.RequestException, KeyError, ValueError, TypeError) as error:
+        print(f"Related Pokemon unavailable: {error}")
+
+    # Request 3: Weather from a separate API.
+    print(f"\nCURRENT WEATHER (Open-Meteo) | {CITY}")
+    try:
+        weather = get_weather()
+        condition, theme_type, activity = weather_theme(weather["weather_code"])
+        print("Local weather time:", weather["time"])
+        print(f"Temperature: {weather['temperature_2m']} F")
+        print(f"Wind speed: {weather['wind_speed_10m']} mph")
+        print("Conditions:", condition)
+    except (requests.RequestException, KeyError, ValueError, TypeError) as error:
+        weather = None
+        print(f"Weather unavailable: {error}")
+
+    print("\n" + "-" * 58)
+    print("TODAY'S WEATHER THEME")
+    if weather is not None:
+        print(activity)
+        if pokemon and theme_type:
+            print(f"Weather-inspired type: {theme_type.title()}")
+            if theme_type in pokemon["types"]:
+                print(f"{pokemon['name']} matches today's weather theme!")
+            else:
+                print(f"{pokemon['name']} and a {theme_type}-type Pokemon make a fun team.")
+    elif pokemon:
+        print(f"Explore {pokemon['name']}'s type while weather data is unavailable.")
+    else:
+        print("Live data unavailable. Try again later.")
+
+    print("=" * 58)
+
+
+if __name__ == "__main__":
+    main()
