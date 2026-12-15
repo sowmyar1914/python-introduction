@@ -1,8 +1,5 @@
 """
-Exercise: Build Your API Testing Toolkit (Python portion)
-Module 4 — REST API Fundamentals
-Lesson 10 — Practice Exercise
-Estimated time: 40 minutes
+
 
 Objective: Build a reusable API client class following the base class + subclass pattern.
 """
